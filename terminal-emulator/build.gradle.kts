@@ -13,6 +13,7 @@ android {
         val compileSdkVersion = project.property("compileSdkVersion") as String
         minSdk = minSdkVersion.toInt()
         compileSdk = compileSdkVersion.toInt()
+        compileSdkMinor = (project.property("compileSdkMinorVersion") as String).toInt()
         ndk {
             abiFilters += listOf("x86", "x86_64", "armeabi-v7a", "arm64-v8a")
         }

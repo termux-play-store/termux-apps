@@ -10,6 +10,7 @@ android {
         val compileSdkVersion = project.property("compileSdkVersion") as String
         minSdk = minSdkVersion.toInt()
         compileSdk = compileSdkVersion.toInt()
+        compileSdkMinor = (project.property("compileSdkMinorVersion") as String).toInt()
 
         testInstrumentationRunner = "android.support.test.runner.AndroidJUnitRunner"
     }

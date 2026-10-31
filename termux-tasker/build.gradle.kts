@@ -15,6 +15,7 @@ android {
         minSdk = minSdkVersion.toInt()
         targetSdk = targetSdkVersion.toInt()
         compileSdk = compileSdkVersion.toInt()
+        compileSdkMinor = (project.property("compileSdkMinorVersion") as String).toInt()
 
         //manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
         //manifestPlaceholders.TERMUX_APP_NAME = "Termux"

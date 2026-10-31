@@ -26,6 +26,7 @@ android {
         minSdk = minSdkVersion.toInt()
         targetSdk = targetSdkVersion.toInt()
         compileSdk = compileSdkVersion.toInt()
+        compileSdkMinor = (project.property("compileSdkMinorVersion") as String).toInt()
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
@@ -168,11 +169,11 @@ tasks.register("downloadPrebuilt") {
     val projectDir = layout.projectDirectory
 
     doLast {
-        val bootstrapVersion = "2026.10.04-r1"
+        val bootstrapVersion = "2026.10.25-r1"
         val arches = mapOf(
-            "aarch64" to "75a71ea34d5a0acef2cf15849b31b11d5c293fc34df5c74f4f905438202dad0d",
-            "arm" to "2e053f50d36b01d00c330b509001fd630661a44a54998db503311033147d4ac6",
-            "x86_64" to "3a2cd78d8546dad406a52b0458299b625ab059174503c70b4cd1c7093ae6069e"
+            "aarch64" to "d81d34d4db56d7e5a9f41ad547667cca1dbf9df97ec640700df1df3d2a0ae93d",
+            "arm" to "333b5bc72ed533aec5e258d033f9eacea17254b6414638f874192ed54259f86c",
+            "x86_64" to "8bf0ebcc9682de9364d94afa6c938836efe4f8a14b6ed6936c133972b60f8a2e"
         )
         arches.forEach { (arch, checksum) ->
             val downloadTo = "src/main/cpp/bootstrap-${arch}.zip"

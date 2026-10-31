@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        javaVersion: [21, 25]
+        javaVersion: [21, 25, 27]
     steps:
     - name: Clone repository
       uses: actions/checkout@v7

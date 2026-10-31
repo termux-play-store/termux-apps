@@ -20,6 +20,7 @@ android {
         minSdk = minSdkVersion.toInt()
         targetSdk = targetSdkVersion.toInt()
         compileSdk = compileSdkVersion.toInt()
+        compileSdkMinor = (project.property("compileSdkMinorVersion") as String).toInt()
     }
 
     androidResources {
