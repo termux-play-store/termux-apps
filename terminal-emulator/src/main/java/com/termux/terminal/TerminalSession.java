@@ -20,6 +20,7 @@ import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * A terminal session, consisting of a process coupled to a terminal interface.
@@ -37,6 +38,9 @@ public final class TerminalSession extends TerminalOutput {
     private static final int MSG_NEW_INPUT = 1;
     private static final int MSG_PROCESS_EXITED = 4;
 
+    // One MSG_NEW_INPUT must be able to drain the entire queue.
+    private static final int PROCESS_OUTPUT_BUFFER_SIZE = 64 * 1024;
+
     public final String mHandle = UUID.randomUUID().toString();
 
     TerminalEmulator mEmulator;
@@ -45,7 +49,9 @@ public final class TerminalSession extends TerminalOutput {
      * A queue written to from a separate thread when the process outputs, and read by main thread to process by
      * terminal emulator.
      */
-    final ByteQueue mProcessToTerminalIOQueue = new ByteQueue(64 * 1024);
+    final ByteQueue mProcessToTerminalIOQueue = new ByteQueue(PROCESS_OUTPUT_BUFFER_SIZE);
+    /** Whether a {@link #MSG_NEW_INPUT} wakeup is already queued for the main thread. */
+    private final AtomicBoolean mNewInputMessagePending = new AtomicBoolean();
     /**
      * A queue written to from the main thread due to user interaction, and read by another thread which forwards by
      * writing to the {@link #mTerminalFileDescriptor}.
@@ -135,7 +141,11 @@ public final class TerminalSession extends TerminalOutput {
                         int read = termIn.read(buffer);
                         if (read == -1) return;
                         if (!mProcessToTerminalIOQueue.write(buffer, 0, read)) return;
-                        mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT);
+
+                        if (mNewInputMessagePending.compareAndSet(false, true)
+                                && !mMainThreadHandler.sendEmptyMessage(MSG_NEW_INPUT)) {
+                            mNewInputMessagePending.set(false);
+                        }
                     }
                 } catch (Exception e) {
                     // Ignore, just shutting down.
@@ -332,7 +342,7 @@ public final class TerminalSession extends TerminalOutput {
     @SuppressLint("HandlerLeak")
     class MainThreadHandler extends Handler {
 
-        final byte[] mReceiveBuffer = new byte[64 * 1024];
+        final byte[] mReceiveBuffer = new byte[PROCESS_OUTPUT_BUFFER_SIZE];
 
         public MainThreadHandler() {
             super(Looper.getMainLooper());
@@ -340,6 +350,9 @@ public final class TerminalSession extends TerminalOutput {
 
         @Override
         public void handleMessage(@NonNull Message msg) {
+            // Clear before reading so a write after the drain can schedule the next wakeup.
+            if (msg.what == MSG_NEW_INPUT) mNewInputMessagePending.set(false);
+
             int bytesRead = mProcessToTerminalIOQueue.read(mReceiveBuffer, false);
             if (bytesRead > 0) {
                 mEmulator.append(mReceiveBuffer, bytesRead);
