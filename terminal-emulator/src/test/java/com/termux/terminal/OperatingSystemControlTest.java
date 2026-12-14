@@ -141,6 +141,36 @@ public class OperatingSystemControlTest extends TerminalTestCase {
         assertEquals(List.of("Hello, world"), mOutput.clipboardPuts);
 	}
 
+    public void testLargeClipboard() {
+        // 100 KiB of Base64, split across reads including the string terminator.
+        withTerminalSized(4, 2).enterString("A\033]52;c;");
+        enterString("YWJj".repeat(25 * 1024)).enterString("\033").enterString("\\B");
+        assertEquals(List.of("abc".repeat(25 * 1024)), mOutput.clipboardPuts);
+        assertLinesAre("AB  ", "    ");
+    }
+
+    public void testOversizedClipboardIsDiscarded() {
+        withTerminalSized(4, 2).enterString("A");
+        for (String end : List.of("\007", "\033\\")) {
+            enterString("\033]52;c;" + "YWJj".repeat(25 * 1024 + 2));
+            enterString("tail\033[2J" + end + "B");
+        }
+        enterString("\033]52;c;b2s=\007");
+        assertEquals(List.of("ok"), mOutput.clipboardPuts);
+        assertEquals(0, mOutput.bellsRung);
+        assertLinesAre("ABB ", "    ");
+    }
+
+    public void testClipboardLimitDoesNotApplyToTitle() {
+        withTerminalSized(4, 2).enterString("\033]52;c;b2s=\007");
+        String title = "x".repeat(8192 - 2);
+        enterString("\033]2;" + title + "\007");
+        assertEquals(title, mTerminal.getTitle());
+        enterString("\033]2;" + title + "extra\007OK");
+        assertEquals(title, mTerminal.getTitle());
+        assertLinesAre("OK  ", "    ");
+    }
+
 	public void testResettingTerminalResetsColor() {
 		// "OSC 4; $INDEX; $COLORSPEC BEL" => Change color $INDEX to the color specified by $COLORSPEC.
 		withTerminalSized(4, 4).enterString("\033]4;5;#00FF00\007");

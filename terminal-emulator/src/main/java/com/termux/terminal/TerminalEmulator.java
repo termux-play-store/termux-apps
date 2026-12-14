@@ -136,14 +136,16 @@ public final class TerminalEmulator {
     private static final int ESC_CSI_UNSUPPORTED_PARAMETER_BYTE = 22;
     /** Escape processing: ESC [ <parameter bytes> <intermediate bytes> */
     private static final int ESC_CSI_UNSUPPORTED_INTERMEDIATE_BYTE = 23;
+    /** Discard an oversized OSC until BEL or ST. */
+    private static final int ESC_OSC_DISCARD = 24;
+    private static final int ESC_OSC_DISCARD_ESC = 25;
 
     /** The number of parameter arguments including colon separated sub-parameters. */
     private static final int MAX_ESCAPE_PARAMETERS = 32;
 
-    /**
-     * Needs to be large enough to contain reasonable OSC 52 pastes.
-     */
     private static final int MAX_OSC_STRING_LENGTH = 8192;
+    /** 100 KiB of Base64 plus room for the OSC 52 selection prefix. */
+    private static final int MAX_OSC_52_STRING_LENGTH = 100 * 1024 + 10;
 
     /**
      * DECSET 1 - application cursor keys.
@@ -285,6 +287,7 @@ public final class TerminalEmulator {
      * Holds OSC and device control arguments, which can be strings.
      */
     private final StringBuilder mOSCOrDeviceControlArgs = new StringBuilder();
+    private int mOscMaxLength;
 
     /**
      * True if the current escape sequence should continue, false if the current escape sequence should be terminated.
@@ -636,6 +639,14 @@ public final class TerminalEmulator {
             return;
         } else if (mEscapeState == ESC_APC_ESCAPE) {
             doApcEscape(b);
+            return;
+        } else if (mEscapeState == ESC_OSC_DISCARD || mEscapeState == ESC_OSC_DISCARD_ESC) {
+            // BEL and ST terminate the string. CAN and SUB cancel it.
+            if (b == 7 || b == 24 || b == 26 || (mEscapeState == ESC_OSC_DISCARD_ESC && b == '\\')) {
+                finishSequence();
+            } else {
+                continueSequence(b == 27 ? ESC_OSC_DISCARD_ESC : ESC_OSC_DISCARD);
+            }
             return;
         }
 
@@ -1543,6 +1554,7 @@ public final class TerminalEmulator {
                 break;
             case ']': // OSC
                 mOSCOrDeviceControlArgs.setLength(0);
+                mOscMaxLength = MAX_OSC_STRING_LENGTH;
                 continueSequence(ESC_OSC);
                 break;
             case '>': // DECKPNM
@@ -2070,9 +2082,8 @@ public final class TerminalEmulator {
             default:
                 // The ESC character was not followed by a \, so insert the ESC and
                 // the current character in arg buffer.
-                collectOSCArgs(27);
+                mOSCOrDeviceControlArgs.append('\033');
                 collectOSCArgs(b);
-                continueSequence(ESC_OSC);
                 break;
         }
     }
@@ -2354,12 +2365,17 @@ public final class TerminalEmulator {
     }
 
     private void collectOSCArgs(int b) {
-        if (mOSCOrDeviceControlArgs.length() < MAX_OSC_STRING_LENGTH) {
-            mOSCOrDeviceControlArgs.appendCodePoint(b);
-            continueSequence(mEscapeState);
-        } else {
-            unknownSequence(b);
+        int length = mOSCOrDeviceControlArgs.length();
+        if (length + Character.charCount(b) > mOscMaxLength) {
+            mOSCOrDeviceControlArgs.setLength(0);
+            continueSequence(ESC_OSC_DISCARD);
+            return;
         }
+        mOSCOrDeviceControlArgs.appendCodePoint(b);
+        if (length == 2 && mOSCOrDeviceControlArgs.indexOf("52;") == 0) {
+            mOscMaxLength = MAX_OSC_52_STRING_LENGTH;
+        }
+        continueSequence(ESC_OSC);
     }
 
     private void unimplementedSequence(int b) {
